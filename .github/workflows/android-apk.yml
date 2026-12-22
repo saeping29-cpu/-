@@ -1,0 +1,56 @@
+name: Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'index.html'
+      - 'style.css'
+      - 'js/**'
+      - 'assets/**'
+      - '.github/workflows/android-apk.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Check web source and worker
+        run: |
+          node --check js/main.js
+          node --check js/worker.js
+          node android/smoke-test.cjs
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build APK
+        working-directory: android
+        run: gradle --no-daemon :app:assembleDebug --stacktrace
+      - name: Verify APK signature and bundled files
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/Quoridor.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/Quoridor.apk
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('dist/Quoridor.apk') as z:
+              for name in ['index.html','style.css','js/main.js','js/worker.js']:
+                  assert z.read('assets/'+name) == open(name,'rb').read(), name
+              assert z.testzip() is None
+          print('APK assets match the web game.')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Quoridor-APK
+          path: dist/Quoridor.apk
+          if-no-files-found: error
+          retention-days: 30
