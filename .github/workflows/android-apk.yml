@@ -31,7 +31,10 @@ jobs:
           node --check js/worker.js
           node android/smoke-test.cjs
       - name: Install Android SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '11076708'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - name: Build APK
         working-directory: android
         run: gradle --no-daemon :app:assembleDebug --stacktrace
